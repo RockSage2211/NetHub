@@ -21,9 +21,20 @@ jobs:
 
       - name: Apply Map & WebView Fixes
         run: |
-          grep -q 'hardwareAccelerated' app/src/main/AndroidManifest.xml || sed -i 's/android:usesCleartextTraffic="true">/android:hardwareAccelerated="true"\n        android:usesCleartextTraffic="true">/' app/src/main/AndroidManifest.xml
-          cat <<'EOF' > app/src/main/java/com/hub/weblauncher/ui/WebViewerScreen.kt
-          package com.hub.weblauncher.ui
+          python3 - <<'PY'
+          import pathlib
+          import textwrap
+
+          manifest_path = pathlib.Path("app/src/main/AndroidManifest.xml")
+          manifest = manifest_path.read_text(encoding="utf-8")
+          if "hardwareAccelerated" not in manifest:
+              manifest = manifest.replace(
+                  'android:usesCleartextTraffic="true">',
+                  'android:hardwareAccelerated="true"\n        android:usesCleartextTraffic="true">'
+              )
+              manifest_path.write_text(manifest, encoding="utf-8")
+
+          viewer_code = """package com.hub.weblauncher.ui
 
           import android.Manifest
           import android.annotation.SuppressLint
@@ -253,82 +264,3 @@ jobs:
                                   layoutParams = ViewGroup.LayoutParams(
                                       ViewGroup.LayoutParams.MATCH_PARENT,
                                       ViewGroup.LayoutParams.MATCH_PARENT
-                                  )
-                                  setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                                  setBackgroundColor(android.graphics.Color.BLACK)
-                                  settings.apply {
-                                      javaScriptEnabled = true
-                                      domStorageEnabled = true
-                                      databaseEnabled = true
-                                      setGeolocationEnabled(true)
-                                      allowFileAccess = true
-                                      allowContentAccess = true
-                                      loadWithOverviewMode = true
-                                      useWideViewPort = true
-                                      builtInZoomControls = true
-                                      displayZoomControls = false
-                                      cacheMode = WebSettings.LOAD_DEFAULT
-                                      mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                      userAgentString = userAgentString.replace("; wv", "")
-                                  }
-
-                                  webViewClient = object : WebViewClient() {
-                                      override fun shouldInterceptRequest(
-                                          view: WebView?,
-                                          request: WebResourceRequest?
-                                      ): WebResourceResponse? {
-                                          val url = request?.url
-                                          if (url != null && url.host == "local.webhub.app") {
-                                              val path = url.path.orEmpty()
-                                              if (path.startsWith("/html/")) {
-                                                  val safeName = File(path.removePrefix("/html/")).name
-                                                  val file = storage.getHtmlFile(safeName)
-                                                  if (file.exists() && file.isFile) {
-                                                      return WebResourceResponse(
-                                                          "text/html",
-                                                          "UTF-8",
-                                                          file.inputStream()
-                                                      )
-                                                  }
-                                              }
-                                          }
-                                          return super.shouldInterceptRequest(view, request)
-                                      }
-
-                                      override fun shouldOverrideUrlLoading(
-                                          view: WebView?,
-                                          request: WebResourceRequest?
-                                      ): Boolean {
-                                          return false
-                                      }
-
-                                      override fun onPageFinished(view: WebView?, url: String?) {
-                                          super.onPageFinished(view, url)
-                                          val title = view?.title
-                                          if (!title.isNullOrBlank() &&
-                                              !title.startsWith("file://") &&
-                                              !title.startsWith("https://local.webhub.app")
-                                          ) {
-                                              pageTitle = title
-                                          }
-                                          view?.evaluateJavascript(
-                                              "window.dispatchEvent(new Event('resize'));",
-                                              null
-                                          )
-                                      }
-                                  }
-
-                                  webChromeClient = object : WebChromeClient() {
-                                      override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                          loadProgress = newProgress
-                                      }
-
-                                      override fun onGeolocationPermissionsShowPrompt(
-                                          origin: String?,
-                                          callback: GeolocationPermissions.Callback?
-                                      ) {
-                                          if (hasLocationPermission()) {
-                                              locationGranted = true
-                                              callback?.invoke(origin, true, false)
-                                          } else {
-                                              pendingGeoOrigin = origin
